@@ -1,0 +1,22 @@
+PAGE DE TELECHARGEMENT ECHEANCE (nouvelle version)
+
+Ou la mettre
+  A la racine du depot public « smakshard-sketch » (celui de GitHub Pages),
+  a cote de updates.json.
+
+Comment faire
+  1. Copiez ces trois elements a la racine du depot :
+       telecharger.html      la page en francais
+       download.html         la page en anglais
+       echeance-assets/      le style, le script, la police et les images
+  2. Quand GitHub le demande, remplacez les anciens telecharger.html et download.html.
+  3. Ne touchez pas a updates.json, confidentialite.html, conditions.html ni remboursement.html.
+  4. Attendez une minute, ouvrez la page, puis rechargez-la.
+
+Lien a envoyer aux commercants (ouvre directement le mode Commerce)
+  https://smakshard-sketch.github.io/smakshard-sketch/telecharger.html#commerce
+
+Bon a savoir
+  - La page lit la version, les nouveautes et les prix sur le serveur : ce sont les memes que dans l'application.
+    Si le serveur ne repond pas, elle affiche des textes et des prix de secours.
+  - Les deux pages utilisent le meme dossier echeance-assets.
