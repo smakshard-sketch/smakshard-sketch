@@ -1,22 +1,29 @@
-PAGE DE TELECHARGEMENT ECHEANCE (nouvelle version)
+PAGE ADMIN ECHEANCE (nouvelle version) - un seul fichier : admin-echeance.html
 
 Ou la mettre
-  A la racine du depot public « smakshard-sketch » (celui de GitHub Pages),
-  a cote de updates.json.
+  A la racine du depot public « smakshard-sketch », a la place de l'ancien admin-echeance.html.
+  Rien d'autre a envoyer : pas de dossier, pas de SQL, pas de changement dans Supabase.
 
 Comment faire
-  1. Copiez ces trois elements a la racine du depot :
-       telecharger.html      la page en francais
-       download.html         la page en anglais
-       echeance-assets/      le style, le script, la police et les images
-  2. Quand GitHub le demande, remplacez les anciens telecharger.html et download.html.
-  3. Ne touchez pas a updates.json, confidentialite.html, conditions.html ni remboursement.html.
-  4. Attendez une minute, ouvrez la page, puis rechargez-la.
+  1. Extrayez le ZIP (clic droit > « Extraire tout »).
+  2. GitHub > depot public > « Add file » > « Upload files ».
+  3. Glissez admin-echeance.html, puis « Commit changes ». GitHub remplace l'ancien fichier.
+  4. Attendez une minute, ouvrez la page, rechargez (Ctrl + F5).
+  Votre connexion et votre cle restent enregistrees : l'adresse de la page ne change pas.
 
-Lien a envoyer aux commercants (ouvre directement le mode Commerce)
-  https://smakshard-sketch.github.io/smakshard-sketch/telecharger.html#commerce
+Ce qui change
+  - Telephone : menu en bas (Tableau, Commandes, Licences, Paiements, Plus). Ordinateur : menu a gauche.
+  - Tableau de bord : « A faire » en haut (commandes a verifier, abonnements a relancer), puis
+    « Encaisse sur 12 mois » face a l'objectif de 10 000 000 FC, avec les 12 mois en barres.
+    L'objectif et le taux du dollar se modifient avec les boutons « Objectif » et « Changer le taux »
+    (ils restent sur votre appareil).
+  - Commandes, licences et paiements en cartes lisibles ; un appui ouvre une fiche avec les actions.
+  - Plus de fenetres systeme : les confirmations s'ouvrent en bas de l'ecran.
+  - Paiements : la liste va jusqu'a 5000 lignes, groupee par mois.
+  - Memes couleurs douces que l'application, theme sombre ou clair (bouton lune / soleil).
+  - Les prix lus sur le serveur sont affiches dans l'onglet Prix.
 
-Bon a savoir
-  - La page lit la version, les nouveautes et les prix sur le serveur : ce sont les memes que dans l'application.
-    Si le serveur ne repond pas, elle affiche des textes et des prix de secours.
-  - Les deux pages utilisent le meme dossier echeance-assets.
+Ce qui ne change pas
+  Les memes fonctions Supabase sont appelees avec les memes parametres : valider ou refuser une commande,
+  creer ou prolonger une licence, revoquer, delier un appareil, bloquer un compte, modifier un prix,
+  enregistrer un paiement.
