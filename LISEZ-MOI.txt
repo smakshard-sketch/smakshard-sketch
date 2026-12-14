@@ -1,33 +1,20 @@
-ADMIN ECHEANCE v2 : remboursement, export Excel, essais
-Deux fichiers : admin-v2.sql (Supabase) et admin-echeance.html (GitHub). Faites-les DANS CET ORDRE.
+INDEX.HTML : la porte d'entree du site (adresse sans nom de fichier)
 
-ETAPE 1 - Supabase (2 minutes)
+Pourquoi
+  L'adresse https://smakshard-sketch.github.io/smakshard-sketch/ ouvre toujours le fichier index.html.
+  Chez vous, c'etait l'ancienne page admin : tout visiteur curieux tombait sur votre ecran de connexion.
+  Ce nouvel index.html envoie chaque visiteur vers la page de telechargement, dans sa langue :
+    - telephone en francais -> telecharger.html
+    - toute autre langue    -> download.html (anglais)
+  L'ancre est gardee : .../?#commerce ouvre directement le mode Commerce.
+  Sans JavaScript, il renvoie vers la page francaise.
+
+Comment faire (2 minutes)
   1. Extrayez le ZIP (clic droit > « Extraire tout »).
-  2. Ouvrez admin-v2.sql avec le Bloc-notes, Ctrl + A, Ctrl + C.
-  3. Supabase > SQL Editor > New query > collez > « Run ». Message attendu : Success.
-  Vous pouvez le relancer sans risque. Il ne supprime rien : il ajoute deux colonnes aux paiements
-  et deux fonctions reservees a l'administrateur.
+  2. GitHub > depot public > « Add file » > « Upload files » > glissez index.html > « Commit changes ».
+     GitHub remplace l'ancien index.html (l'ancienne admin).
+  3. Attendez une minute, ouvrez l'adresse du site, rechargez (Ctrl + F5).
 
-ETAPE 2 - GitHub
-  1. Depot public « smakshard-sketch » > « Add file » > « Upload files ».
-  2. Glissez admin-echeance.html seulement (pas le .sql) > « Commit changes ».
-  3. Attendez une minute, ouvrez ...github.io/smakshard-sketch/admin-echeance.html, puis Ctrl + F5.
-  Votre connexion reste enregistree : l'adresse ne change pas.
-
-Ce qui est nouveau
-  - Paiements : touchez une ligne pour ouvrir sa fiche. « Rembourser » la marque « Remboursé » (jamais effacee),
-    retire son montant de vos encaissements, note le motif, et peut revoquer la licence. L'action est inscrite au Journal.
-    Attention : la page ne rend PAS l'argent. Faites le virement Mobile Money a la main.
-  - Paiements > icone de telechargement : fichier .csv pour Excel ou Google Sheets (paiements ou licences ; ce mois,
-    mois dernier, cette annee, annee derniere, tout). Accents corrects.
-  - Plus > Essais (menu de gauche sur ordinateur) : essais en cours et termines, taux de conversion, nouveaux essais
-    par semaine, et la liste des comptes dont l'essai se termine bientot, avec un bouton « Ecrire » (e-mail).
-    Seuls les essais demarres avec internet sont comptes. Aucune echeance ni aucun montant n'est lu.
-  - Tableau de bord : une ligne « Essais en cours ».
-  - Le menu de gauche defile a la molette si la fenetre est basse.
-
-Si vous n'avez pas fait l'etape 1
-  L'admin fonctionne comme avant. « Rembourser » et « Essais » affichent : « Il manque une etape dans Supabase… ».
-
-Le fichier SQL a ete essaye sur une vraie base PostgreSQL 16 avec les fichiers de votre projet : refus pour un compte
-non administrateur, remboursement unique, licence revoquee, journal ecrit, totaux des essais exacts.
+Ensuite
+  L'admin reste a son adresse : .../admin-echeance.html . Ajoutez-la aux favoris de votre navigateur.
+  Condition : telecharger.html, download.html et les fichiers « pg- » doivent deja etre en ligne.

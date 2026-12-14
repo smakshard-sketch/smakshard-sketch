@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÉCHÉANCE — Rappels de paiements et boutique</title>
+<meta name="description" content="ÉCHÉANCE : l'application qui vous prévient avant chaque paiement et tient votre boutique sans cahier.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<link rel="canonical" href="https://smakshard-sketch.github.io/smakshard-sketch/telecharger.html">
+<link rel="icon" type="image/png" href="pg-icon-192.png">
+<noscript><meta http-equiv="refresh" content="0; url=telecharger.html"></noscript>
+<script>
+/* Envoie chaque visiteur vers la page de téléchargement dans sa langue, en gardant l'ancre (ex. #commerce). */
+(function () {
+  try {
+    var l = String(navigator.language || (navigator.languages && navigator.languages[0]) || 'fr').toLowerCase();
+    var to = l.indexOf('fr') === 0 ? 'telecharger.html' : 'download.html';
+    location.replace(to + (location.search || '') + (location.hash || ''));
+  } catch (e) { location.replace('telecharger.html'); }
+})();
+</script>
+<style>
+:root { --bg:#f5f5fb; --ink:#1f2542; --ink2:#4f5679; --link:#4856ab; --card:#fff; --line:#e4e6f2; }
+@media (prefers-color-scheme: dark) { :root { --bg:#11152a; --ink:#eceef8; --ink2:#b4bad3; --link:#aab4f2; --card:#1a2039; --line:#2f3858; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--ink); font: 500 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { width: 100%; max-width: 420px; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 32px 24px; }
+img { width: 72px; height: 72px; border-radius: 18px; }
+h1 { margin: 14px 0 6px; font-size: 26px; letter-spacing: .01em; }
+p { margin: 0 0 20px; color: var(--ink2); }
+a { display: block; padding: 14px 16px; margin-top: 10px; border-radius: 12px; font-weight: 700; text-decoration: none; color: var(--link); border: 1px solid var(--line); }
+a.main { background: var(--link); color: var(--bg); border-color: transparent; }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="pg-icon-192.png" alt="" width="72" height="72">
+  <h1>ÉCHÉANCE</h1>
+  <p>Ne ratez plus une échéance. Tenez votre boutique sans cahier.</p>
+  <a class="main" href="telecharger.html">Télécharger l'application</a>
+  <a href="download.html">Download the app (English)</a>
+</main>
+</body>
+</html>
