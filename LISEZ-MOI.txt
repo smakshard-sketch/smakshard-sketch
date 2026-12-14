@@ -1,29 +1,33 @@
-PAGE ADMIN ECHEANCE (nouvelle version) - un seul fichier : admin-echeance.html
+ADMIN ECHEANCE v2 : remboursement, export Excel, essais
+Deux fichiers : admin-v2.sql (Supabase) et admin-echeance.html (GitHub). Faites-les DANS CET ORDRE.
 
-Ou la mettre
-  A la racine du depot public « smakshard-sketch », a la place de l'ancien admin-echeance.html.
-  Rien d'autre a envoyer : pas de dossier, pas de SQL, pas de changement dans Supabase.
-
-Comment faire
+ETAPE 1 - Supabase (2 minutes)
   1. Extrayez le ZIP (clic droit > « Extraire tout »).
-  2. GitHub > depot public > « Add file » > « Upload files ».
-  3. Glissez admin-echeance.html, puis « Commit changes ». GitHub remplace l'ancien fichier.
-  4. Attendez une minute, ouvrez la page, rechargez (Ctrl + F5).
-  Votre connexion et votre cle restent enregistrees : l'adresse de la page ne change pas.
+  2. Ouvrez admin-v2.sql avec le Bloc-notes, Ctrl + A, Ctrl + C.
+  3. Supabase > SQL Editor > New query > collez > « Run ». Message attendu : Success.
+  Vous pouvez le relancer sans risque. Il ne supprime rien : il ajoute deux colonnes aux paiements
+  et deux fonctions reservees a l'administrateur.
 
-Ce qui change
-  - Telephone : menu en bas (Tableau, Commandes, Licences, Paiements, Plus). Ordinateur : menu a gauche.
-  - Tableau de bord : « A faire » en haut (commandes a verifier, abonnements a relancer), puis
-    « Encaisse sur 12 mois » face a l'objectif de 10 000 000 FC, avec les 12 mois en barres.
-    L'objectif et le taux du dollar se modifient avec les boutons « Objectif » et « Changer le taux »
-    (ils restent sur votre appareil).
-  - Commandes, licences et paiements en cartes lisibles ; un appui ouvre une fiche avec les actions.
-  - Plus de fenetres systeme : les confirmations s'ouvrent en bas de l'ecran.
-  - Paiements : la liste va jusqu'a 5000 lignes, groupee par mois.
-  - Memes couleurs douces que l'application, theme sombre ou clair (bouton lune / soleil).
-  - Les prix lus sur le serveur sont affiches dans l'onglet Prix.
+ETAPE 2 - GitHub
+  1. Depot public « smakshard-sketch » > « Add file » > « Upload files ».
+  2. Glissez admin-echeance.html seulement (pas le .sql) > « Commit changes ».
+  3. Attendez une minute, ouvrez ...github.io/smakshard-sketch/admin-echeance.html, puis Ctrl + F5.
+  Votre connexion reste enregistree : l'adresse ne change pas.
 
-Ce qui ne change pas
-  Les memes fonctions Supabase sont appelees avec les memes parametres : valider ou refuser une commande,
-  creer ou prolonger une licence, revoquer, delier un appareil, bloquer un compte, modifier un prix,
-  enregistrer un paiement.
+Ce qui est nouveau
+  - Paiements : touchez une ligne pour ouvrir sa fiche. « Rembourser » la marque « Remboursé » (jamais effacee),
+    retire son montant de vos encaissements, note le motif, et peut revoquer la licence. L'action est inscrite au Journal.
+    Attention : la page ne rend PAS l'argent. Faites le virement Mobile Money a la main.
+  - Paiements > icone de telechargement : fichier .csv pour Excel ou Google Sheets (paiements ou licences ; ce mois,
+    mois dernier, cette annee, annee derniere, tout). Accents corrects.
+  - Plus > Essais (menu de gauche sur ordinateur) : essais en cours et termines, taux de conversion, nouveaux essais
+    par semaine, et la liste des comptes dont l'essai se termine bientot, avec un bouton « Ecrire » (e-mail).
+    Seuls les essais demarres avec internet sont comptes. Aucune echeance ni aucun montant n'est lu.
+  - Tableau de bord : une ligne « Essais en cours ».
+  - Le menu de gauche defile a la molette si la fenetre est basse.
+
+Si vous n'avez pas fait l'etape 1
+  L'admin fonctionne comme avant. « Rembourser » et « Essais » affichent : « Il manque une etape dans Supabase… ».
+
+Le fichier SQL a ete essaye sur une vraie base PostgreSQL 16 avec les fichiers de votre projet : refus pour un compte
+non administrateur, remboursement unique, licence revoquee, journal ecrit, totaux des essais exacts.
