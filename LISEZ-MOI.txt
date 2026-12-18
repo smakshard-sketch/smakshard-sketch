@@ -1,20 +1,21 @@
-INDEX.HTML : la porte d'entree du site (adresse sans nom de fichier)
+PAGE DE TELECHARGEMENT ECHEANCE - couleurs douces et textes a jour
 
-Pourquoi
-  L'adresse https://smakshard-sketch.github.io/smakshard-sketch/ ouvre toujours le fichier index.html.
-  Chez vous, c'etait l'ancienne page admin : tout visiteur curieux tombait sur votre ecran de connexion.
-  Ce nouvel index.html envoie chaque visiteur vers la page de telechargement, dans sa langue :
-    - telephone en francais -> telecharger.html
-    - toute autre langue    -> download.html (anglais)
-  L'ancre est gardee : .../?#commerce ouvre directement le mode Commerce.
-  Sans JavaScript, il renvoie vers la page francaise.
+Ce ZIP contient 3 fichiers seulement :
+  pg-site.css      le style (couleurs douces, comme l'application)
+  telecharger.html la page en francais
+  download.html    la page en anglais
 
 Comment faire (2 minutes)
-  1. Extrayez le ZIP (clic droit > « Extraire tout »).
-  2. GitHub > depot public > « Add file » > « Upload files » > glissez index.html > « Commit changes ».
-     GitHub remplace l'ancien index.html (l'ancienne admin).
-  3. Attendez une minute, ouvrez l'adresse du site, rechargez (Ctrl + F5).
+  1. Clic droit sur le ZIP > « Extraire tout ».
+  2. GitHub > depot « smakshard-sketch » (le public) > « Add file » > « Upload files ».
+  3. Glissez les 3 fichiers (sans LISEZ-MOI.txt), attendez la fin du chargement.
+  4. « Commit changes ». GitHub remplace les 3 fichiers du meme nom.
+  5. Attendez une minute, ouvrez la page, rechargez avec Ctrl + F5.
 
-Ensuite
-  L'admin reste a son adresse : .../admin-echeance.html . Ajoutez-la aux favoris de votre navigateur.
-  Condition : telecharger.html, download.html et les fichiers « pg- » doivent deja etre en ligne.
+Ne touchez a rien d'autre : les images (pg-*.webp), pg-site.js et pg-theme.js restent comme avant.
+Verification : sur GitHub, ouvrez pg-site.css : la 3e ligne doit parler de « Couleurs douces ».
+
+Ce qui change
+  - Fond crepuscule, indigo poudre, miel pour le bouton Telecharger, sauge pour les coches.
+  - Textes a jour : credit clients (5 gratuits), retours, cloture du soir (PRO), « Verifier mon journal ».
+  - Plus de mention « Bientot en PRO ».
