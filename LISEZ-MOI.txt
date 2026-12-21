@@ -1,21 +1,25 @@
-PAGE DE TELECHARGEMENT ECHEANCE - couleurs douces et textes a jour
+ADMINISTRATION v3 : notes, alerte de commande, sauvegarde du commerce
 
-Ce ZIP contient 3 fichiers seulement :
-  pg-site.css      le style (couleurs douces, comme l'application)
-  telecharger.html la page en francais
-  download.html    la page en anglais
+DANS L'ORDRE :
 
-Comment faire (2 minutes)
-  1. Clic droit sur le ZIP > « Extraire tout ».
-  2. GitHub > depot « smakshard-sketch » (le public) > « Add file » > « Upload files ».
-  3. Glissez les 3 fichiers (sans LISEZ-MOI.txt), attendez la fin du chargement.
-  4. « Commit changes ». GitHub remplace les 3 fichiers du meme nom.
-  5. Attendez une minute, ouvrez la page, rechargez avec Ctrl + F5.
+1) SUPABASE (si ce n'est pas déjà fait : commerce-v1.sql, livré avec l'application 1.28.2)
+   - Supabase > SQL Editor > New query
+   - coller tout le contenu de commerce-v1.sql > Run
 
-Ne touchez a rien d'autre : les images (pg-*.webp), pg-site.js et pg-theme.js restent comme avant.
-Verification : sur GitHub, ouvrez pg-site.css : la 3e ligne doit parler de « Couleurs douces ».
+2) SUPABASE : admin-v3.sql
+   - SQL Editor > New query
+   - ouvrir admin-v3.sql avec le Bloc-notes, tout copier, coller > Run
+   - résultat attendu : une ligne de contrôle sans erreur (rejouable sans risque)
+   - si un message dit « Exécutez d'abord le fichier commerce-v1.sql », faites l'étape 1 puis recommencez
 
-Ce qui change
-  - Fond crepuscule, indigo poudre, miel pour le bouton Telecharger, sauge pour les coches.
-  - Textes a jour : credit clients (5 gratuits), retours, cloture du soir (PRO), « Verifier mon journal ».
-  - Plus de mention « Bientot en PRO ».
+3) GITHUB (dépôt public)
+   - Add file > Upload files > glisser admin-echeance.html > Commit changes
+   - attendre une minute, ouvrir la page admin et recharger avec Ctrl + F5
+
+CE QUI CHANGE
+- Notes privées sur un compte, une licence ou une commande.
+- Alerte de nouvelle commande (son, chiffre dans le titre, pastille, notification
+  si vous l'activez). La page doit rester ouverte : elle relit toutes les 30 secondes.
+- Fiche d'un compte : date de la sauvegarde du commerce (jamais son contenu).
+
+Sans l'étape 2, la page marche quand même : elle affiche « Notes indisponibles ».

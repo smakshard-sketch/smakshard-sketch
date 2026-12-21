@@ -229,6 +229,8 @@ button.row-b:active{background:var(--s2);transform:none}
 .urow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}.urow:first-child{border-top:0}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.nt{display:block;color:var(--warn);font-weight:600;overflow-wrap:anywhere}
+.notebox textarea{margin:0}.notebox-d{margin-top:12px;border-top:1px dashed var(--field);padding-top:10px}.notebox-d summary{cursor:pointer;color:var(--t2);font-size:13px;font-weight:600;list-style:none;overflow-wrap:anywhere}.notebox-d summary::-webkit-details-marker{display:none}.notebox-d[open] summary{margin-bottom:8px}
 </style>
 <meta name="color-scheme" content="dark light">
 <script>try{var t=localStorage.getItem('adm_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -276,7 +278,7 @@ button.row-b:active{background:var(--s2);transform:none}
 const CFG = { supabaseUrl: '', supabaseKey: '', countryCode: '243', appName: 'ÉCHÉANCE PRO' };
 
 const $app = document.getElementById('app');
-let sb = null, state = { tab: 'dash', filter: 'all', q: '', licenses: [], payments: [], orders: [], users: [], loading: false, created: null, audit: [], settings: {}, me: null, ufilter: 'all', lastLoad: 0, tbl: 'customers', tblRows: [], tblFor: '', tblErr: '', tq: '', uq: '' };
+let sb = null, state = { notes: {}, notesOk: true, tab: 'dash', filter: 'all', q: '', licenses: [], payments: [], orders: [], users: [], loading: false, created: null, audit: [], settings: {}, me: null, ufilter: 'all', lastLoad: 0, tbl: 'customers', tblRows: [], tblFor: '', tblErr: '', tq: '', uq: '' };
 
 /* ---------- utilitaires ---------- */
 function h(tag, attrs, ...kids) {
@@ -370,13 +372,14 @@ async function enter() {
   if (!ok) { await sb.auth.signOut({ scope: 'local' }); return renderLogin("Ce compte n'a pas accès à l'administration."); }
   authed = true; lastAct = Date.now(); startGuards(); renderMain();
 }
-async function lock(msg) { authed = false; try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} renderLogin(msg); }
+async function lock(msg) { authed = false; seenOrders = null; document.title = BASE_TITLE; try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} renderLogin(msg); }
 function startGuards() {
   if (guardsOn) return; guardsOn = true;
   for (const ev of ['click', 'keydown', 'touchstart', 'pointerdown']) addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true });
   setInterval(() => { if (authed && Date.now() - lastAct > idleMin() * 60000) lock(`Session fermée après ${idleMin()} min d'inactivité.`); }, 15000);
   setInterval(() => { if (authed && state.tab === 'dash' && !document.hidden && !document.querySelector('.modal-bg')) quietRefresh(); }, 60000);
   setInterval(updateAgo, 5000);
+  setInterval(pollOrders, 30000);
 }
 function loginShell(msg, ...kids) {
   $app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'box' }, logo(0, 'big'), h('h1', {}, 'ÉCHÉANCE · Administration'), h('p', { class: 'muted' }, 'Accès réservé'), h('div', { class: 'card' }, ...kids, h('div', { class: 'err', role: 'alert' }, msg || '')))));
@@ -492,17 +495,99 @@ async function loadAll() {
   state.links = lk.error ? {} : Object.fromEntries((lk.data || []).map((r) => [r.license_id, r.email]));
   const u = await sb.rpc('admin_users');
   state.users = u.error ? null : (u.data || []);
+  const nt = await sb.from('admin_notes').select('target,note,updated_at,updated_by').limit(5000);
+  state.notesOk = !nt.error; state.notes = nt.error ? {} : Object.fromEntries((nt.data || []).map((r) => [r.target, r]));
   const au = await sb.from('admin_audit').select('*').order('at', { ascending: false }).limit(60);
   state.audit = au.error ? [] : (au.data || []);
   await loadPrices();
   await loadTrials();
   state.lastLoad = Date.now();
+  checkNewOrders();
   return true;
 }
 async function quietRefresh() { await loadAll(); if (state.tab === 'dash') renderMain(true); }
 function updateAgo() { const e = document.getElementById('ago'); if (e) e.textContent = ago(); }
 function ago() { const s = Math.round((Date.now() - state.lastLoad) / 1000); return s < 10 ? "à l'instant" : s < 90 ? `il y a ${s} s` : `il y a ${Math.round(s / 60)} min`; }
 async function refresh() { if (!(await loadAll())) return lock("Accès refusé."); renderMain(); }
+
+/* ---------- notes privées (clients, licences, commandes) : visibles seulement par les administrateurs ---------- */
+const notePrev = (target) => { const n = state.notes[target]; return n ? String(n.note).replace(/\s+/g, ' ').slice(0, 60) + (String(n.note).length > 60 ? '…' : '') : ''; };
+const notePreview = (target) => (notePrev(target) ? h('small', { class: 'nt' }, 'Note : ' + notePrev(target)) : null);
+function noteBox(target) {
+  if (!state.notesOk) return h('p', { class: 'muted' }, 'Notes indisponibles : exécutez admin-v3.sql dans Supabase, puis actualisez.');
+  const cur = state.notes[target];
+  const ta = h('textarea', { rows: '3', maxlength: '1000', placeholder: 'Ex : a demandé un délai, Mobile Money non reçu…', 'aria-label': 'Note privée' }); ta.value = cur ? cur.note : '';
+  const meta = h('div', { class: 'muted' }, cur ? `Modifiée le ${dFr(cur.updated_at)}${cur.updated_by ? ' par ' + cur.updated_by : ''}` : 'Note privée : vous seul et les autres administrateurs la voyez.');
+  const btn = h('button', { class: 'sm', onclick: async () => {
+    const v = ta.value.trim(); btn.disabled = true;
+    try {
+      if (!v) {
+        if (cur) { const r = await sb.from('admin_notes').delete().eq('target', target); if (r.error) return toast(errMsg(r.error)); delete state.notes[target]; logA('note_delete', target); toast('Note supprimée'); }
+      } else {
+        const row = { target, note: v, updated_at: new Date().toISOString(), updated_by: (state.me && state.me.email) || '' };
+        const r = await sb.from('admin_notes').upsert(row, { onConflict: 'target' }); if (r.error) return toast(errMsg(r.error));
+        state.notes[target] = row; logA('note', target, `${v.length} signes`); toast('Note enregistrée');
+      }
+      meta.textContent = v ? 'Enregistrée à l\'instant.' : 'Note vide : rien d\'enregistré.';
+    } finally { btn.disabled = false; }
+  } }, 'Enregistrer la note');
+  return h('div', { class: 'notebox' }, h('div', { class: 'muted', style: 'margin-bottom:6px' }, 'Note privée'), ta, h('div', { class: 'inl', style: 'justify-content:space-between;margin-top:8px;align-items:center' }, meta, btn));
+}
+
+/* ---------- alerte de nouvelle commande : son, titre de l'onglet, notification du navigateur ---------- */
+const BASE_TITLE = 'ÉCHÉANCE — Administration';
+let seenOrders = null, polling = false;
+const alertsOn = () => store.get('adm_alert') !== '0';
+function beep() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const a = new AC(); const t0 = a.currentTime;
+    [[880, 0], [1175, 0.16]].forEach(([f, d]) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28); o.start(t0 + d); o.stop(t0 + d + 0.3); });
+    setTimeout(() => { try { a.close(); } catch (e) {} }, 900);
+  } catch (e) { /* le son est un confort : jamais bloquant */ }
+}
+function updateOrderBadge() {
+  const n = state.orders.filter((o) => o.status === 'pending').length;
+  document.title = (n ? `(${n}) ` : '') + BASE_TITLE;
+  document.querySelectorAll('[data-tab="orders"]').forEach((b) => {
+    let s = b.querySelector('.n');
+    if (!n) { if (s) s.remove(); return; }
+    if (!s) { s = h('span', { class: 'n' }); b.append(s); }
+    s.textContent = String(n); s.setAttribute('aria-label', `${n} à vérifier`);
+  });
+}
+function checkNewOrders() {
+  const pend = state.orders.filter((o) => o.status === 'pending');
+  const ids = new Set(pend.map((o) => o.id));
+  const first = seenOrders === null;
+  const fresh = first ? [] : pend.filter((o) => !seenOrders.has(o.id));
+  seenOrders = ids; updateOrderBadge();
+  if (!fresh.length || !alertsOn()) return;
+  beep();
+  const o = fresh[0], what = fresh.length === 1 ? `${money(o.amount, o.currency)} · ${o.network}` : `${fresh.length} commandes à vérifier`;
+  toast('Nouvelle commande : ' + what);
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Nouvelle commande ÉCHÉANCE', { body: what, tag: 'ech-order' }); } catch (e) { /* ignore */ }
+}
+async function pollOrders() {
+  if (!authed || polling || !sb) return; polling = true;
+  try {
+    const o = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(100);
+    if (o.error) return;
+    state.orders = o.data || []; checkNewOrders();
+    if (!document.querySelector('.modal-bg') && (state.tab === 'orders' || state.tab === 'dash')) renderMain(true);
+  } finally { polling = false; }
+}
+function alertCard() {
+  const supported = 'Notification' in window, perm = supported ? Notification.permission : 'denied';
+  const on = alertsOn();
+  const card = h('div', { class: 'card' }, h('b', {}, 'Alertes de commande'),
+    h('p', { class: 'muted' }, 'Cette page se met à jour toutes les 30 secondes et vous prévient d\'une nouvelle commande par un son, par le chiffre dans le titre de l\'onglet et, si vous l\'activez, par une notification. Elle doit rester ouverte (un onglet suffit).'),
+    h('div', { class: 'acts' },
+      h('button', { onclick: () => { store.set('adm_alert', on ? '0' : '1'); if (!on) beep(); renderMain(); } }, on ? 'Couper le son et les alertes' : 'Activer le son et les alertes'),
+      supported && perm === 'default' ? h('button', { onclick: async () => { try { await Notification.requestPermission(); } catch (e) {} renderMain(); } }, 'Notifications du navigateur') : null),
+    supported && perm === 'denied' ? h('p', { class: 'muted' }, 'Les notifications du navigateur sont refusées pour cette page : le son et le titre fonctionnent quand même.') : null);
+  return card;
+}
 
 /* ---------- actions ---------- */
 const logA = (action, target, detail) => { try { sb.rpc('admin_log', { p_action: action, p_target: target || null, p_detail: detail || null }).then(() => {}, () => {}); } catch (e) { /* le journal ne bloque jamais */ } };
@@ -640,7 +725,10 @@ function userSheet(u) {
   close = openModal({ title: u.u_email || '—', body: [
     h('div', { class: 'inl', style: 'margin:0 0 4px' }, userBadges(u)),
     h('dl', { class: 'facts' }, h('dt', {}, 'Inscrit le'), h('dd', {}, dFr(u.u_created)), h('dt', {}, 'Dernière connexion'), h('dd', {}, dFr(u.last_sign_in)),
-      h('dt', {}, 'Sauvegarde'), h('dd', {}, u.has_backup ? 'du ' + dFr(u.backup_at) : 'aucune')),
+      h('dt', {}, 'Sauvegarde'), h('dd', {}, u.has_backup ? 'du ' + dFr(u.backup_at) : 'aucune'),
+      h('dt', {}, 'Sauvegarde du commerce'), h('dd', {}, u.has_cbackup === undefined ? 'à venir (admin-v3.sql)' : u.has_cbackup ? 'du ' + dFr(u.cbackup_at) : 'aucune')),
+    h('div', { class: 'hr' }),
+    noteBox('user:' + u.u_id),
     h('div', { class: 'hr' }),
     u.is_admin ? h('p', { class: 'muted' }, 'Un administrateur ne peut être ni bloqué ni supprimé.')
       : h('div', {}, A('ban', u.banned ? 'Rétablir le compte' : 'Bloquer le compte', u.banned ? 'Il pourra de nouveau se connecter' : 'Il ne pourra plus se connecter', () => banUser(u), u.banned ? '' : 'd'),
@@ -656,7 +744,7 @@ function viewUsers() {
     searchBox('uq', 'Rechercher une adresse e-mail'),
     h('div', { class: 'chips' }, F.map(([k, t]) => h('button', { class: state.ufilter === k ? 'on' : '', onclick: () => { state.ufilter = k; renderMain(); } }, t))),
     list.length ? h('div', { class: 'list' }, list.map((u) => h('button', { class: 'row-b', onclick: () => userSheet(u) }, ava(u.u_email),
-      h('span', { class: 'l' }, h('b', {}, u.u_email || '—'), h('small', {}, `Inscrit le ${dFr(u.u_created)}`), h('span', { class: 'inl' }, userBadges(u))), ic('chevron-right', 'chev')))) : h('div', { class: 'empty' }, h('b', {}, 'Aucun compte')),
+      h('span', { class: 'l' }, h('b', {}, u.u_email || '—'), h('small', {}, `Inscrit le ${dFr(u.u_created)}`), notePreview('user:' + u.u_id), h('span', { class: 'inl' }, userBadges(u))), ic('chevron-right', 'chev')))) : h('div', { class: 'empty' }, h('b', {}, 'Aucun compte')),
     h('div', { class: 'card' }, h('h2', {}, 'Suppressions de comptes'),
       h('p', { class: 'muted' }, "Quand un utilisateur demande la suppression de son compte, elle est effacée automatiquement après 14 jours. Ce bouton efface tout de suite les comptes dont le délai est écoulé (utile si la tâche automatique n'est pas activée)."),
       h('div', { class: 'acts' }, h('button', { class: 'sm d', onclick: purgeDeleted }, 'Purger les comptes échus'))));
@@ -749,6 +837,7 @@ function orderCard(o) {
       h('dt', {}, 'Téléphone'), h('dd', {}, o.payer_phone || 'non donné'),
       h('dt', {}, 'Commande'), h('dd', {}, o.ref)),
     dup.length ? h('div', { class: 'warnbox', role: 'alert' }, ic('alert', 's'), h('span', {}, `Cette référence apparaît aussi dans la commande ${dup.map((x) => x.ref).join(', ')}. Vérifiez qu'elle n'est pas comptée deux fois.`)) : null,
+    h('details', { class: 'notebox-d' }, h('summary', {}, notePrev('ord:' + o.ref) ? 'Note : ' + notePrev('ord:' + o.ref) : 'Ajouter une note'), noteBox('ord:' + o.ref)),
     o.status === 'pending' ? h('div', { class: 'acts' },
       h('button', { class: 'p', onclick: (e) => { const b = e.currentTarget; b.disabled = true; approveOrder(o).finally(() => { b.disabled = false; }); } }, ic('check', 's'), 'Valider le paiement'),
       o.payer_phone ? h('button', { onclick: () => window.open(waLink(o.payer_phone, `Bonjour, votre commande ${o.ref} est bien reçue, nous vérifions votre paiement.`), '_blank', 'noopener') }, ic('chat', 's'), 'WhatsApp') : null,
@@ -760,14 +849,15 @@ function viewOrders() {
   const pend = state.orders.filter((o) => o.status === 'pending'), done = state.orders.filter((o) => o.status !== 'pending').slice(0, 30);
   return h('div', {}, head('Commandes', "Vérifiez le SMS de l'opérateur (montant et référence), puis validez : le code arrive tout seul dans l'application du client.", refreshBtn()),
     pend.length ? pend.map(orderCard) : h('div', { class: 'empty' }, ic('check'), h('b', {}, 'Aucune commande à vérifier'), h('span', { class: 'muted' }, "Les nouvelles commandes apparaissent ici dès que le client appuie sur « J'ai payé ».")),
-    done.length ? [h('h2', { class: 'sh' }, 'Déjà traitées'), h('div', { class: 'list' }, done.map(orderRow))] : null);
+    done.length ? [h('h2', { class: 'sh' }, 'Déjà traitées'), h('div', { class: 'list' }, done.map(orderRow))] : null,
+    alertCard());
 }
 
 /* ---------- licences ---------- */
 function licRow(l) {
   const s = status(l), c = l.customers || {};
   return h('button', { class: 'row-b', onclick: () => licSheet(l) },
-    h('span', { class: 'l' }, h('b', {}, c.name || 'Sans client'), h('span', { class: 'code sm' }, l.code), h('small', {}, l.expires_at ? `Jusqu'au ${fr(l.expires_at)}` : 'À vie')),
+    h('span', { class: 'l' }, h('b', {}, c.name || 'Sans client'), h('span', { class: 'code sm' }, l.code), h('small', {}, l.expires_at ? `Jusqu'au ${fr(l.expires_at)}` : 'À vie'), notePreview('lic:' + l.code)),
     h('span', { class: 'v' }, h('span', { class: 'badge ' + s.c }, s.t)), ic('chevron-right', 'chev'));
 }
 function licSheet(l) {
@@ -782,6 +872,8 @@ function licSheet(l) {
       h('dt', {}, 'Appareils'), h('dd', {}, `${dev} sur ${l.max_devices}`),
       c.phone ? [h('dt', {}, 'Téléphone'), h('dd', {}, c.phone)] : null,
       link ? [h('dt', {}, 'Compte lié'), h('dd', {}, link)] : null),
+    h('div', { class: 'hr' }),
+    noteBox('lic:' + l.code),
     h('div', { class: 'hr' }),
     h('div', { class: 'muted', style: 'margin-bottom:8px' }, 'Prolonger de'),
     h('div', { class: 'ext' }, [1, 3, 12].map((m) => h('button', { onclick: () => { close(); extend(l, m); } }, `${m} mois`))),
