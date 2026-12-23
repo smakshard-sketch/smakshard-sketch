@@ -1,25 +1,31 @@
-ADMINISTRATION v3 : notes, alerte de commande, sauvegarde du commerce
+ADMINISTRATION : onglet « Promos » (codes de réduction)
+
+Ce admin-echeance.html REMPLACE le précédent : il contient aussi les notes privées
+et l'alerte de commande de l'admin v3.
 
 DANS L'ORDRE :
 
-1) SUPABASE (si ce n'est pas déjà fait : commerce-v1.sql, livré avec l'application 1.28.2)
+1) SUPABASE : promo-v1.sql
    - Supabase > SQL Editor > New query
-   - coller tout le contenu de commerce-v1.sql > Run
+   - ouvrir promo-v1.sql avec le Bloc-notes, tout copier, coller > Run
+   - résultat attendu : une ligne « promo-v1 : OK » (rejouable sans risque)
+   - il faut avoir déjà exécuté supabase-echeance.sql et securite-v1.sql (c'est le cas si
+     l'achat dans l'application fonctionne). Sinon un message vous le dit.
+   - (admin-v3.sql, livré avant, reste à exécuter pour les notes ; l'ordre entre les deux est libre)
 
-2) SUPABASE : admin-v3.sql
-   - SQL Editor > New query
-   - ouvrir admin-v3.sql avec le Bloc-notes, tout copier, coller > Run
-   - résultat attendu : une ligne de contrôle sans erreur (rejouable sans risque)
-   - si un message dit « Exécutez d'abord le fichier commerce-v1.sql », faites l'étape 1 puis recommencez
-
-3) GITHUB (dépôt public)
+2) GITHUB (dépôt public)
    - Add file > Upload files > glisser admin-echeance.html > Commit changes
-   - attendre une minute, ouvrir la page admin et recharger avec Ctrl + F5
+   - attendre une minute, ouvrir la page admin, recharger avec Ctrl + F5
 
-CE QUI CHANGE
-- Notes privées sur un compte, une licence ou une commande.
-- Alerte de nouvelle commande (son, chiffre dans le titre, pastille, notification
-  si vous l'activez). La page doit rester ouverte : elle relit toutes les 30 secondes.
-- Fiche d'un compte : date de la sauvegarde du commerce (jamais son contenu).
+3) ESSAI
+   - Plus > Promos > Nouveau code : par exemple LANCEMENT20, 20 %, toutes les offres
+   - « Copier un message pour le client » : code, réduction et lien de téléchargement
+   - L'application qui reçoit ce code doit être la version 1.28.3 (champ « Code promo »
+     dans l'écran PRO). Les versions plus anciennes continuent d'acheter au prix normal.
 
-Sans l'étape 2, la page marche quand même : elle affiche « Notes indisponibles ».
+À SAVOIR
+- Le client doit appliquer le code AVANT d'envoyer l'argent : le montant change.
+- Quand vous validez une commande avec code, le montant du SMS doit être le prix réduit
+  (la commande affiche « Code promo » et « Prix normal »).
+- Une commande en attente compte comme une utilisation ; rejetée, elle libère le code.
+- Les commandes déjà faites gardent leur remise, même si vous coupez le code.

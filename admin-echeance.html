@@ -245,6 +245,7 @@ button.row-b:active{background:var(--s2);transform:none}
 <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.5-3.3 2.9-5 5.5-5s5 1.7 5.5 5"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.2 14.8c1.7.6 3 2.2 3.3 4.7"/></symbol>
 <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></symbol>
 <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5h7.7l9.3 9.3a1.6 1.6 0 0 1 0 2.3l-5.4 5.4a1.6 1.6 0 0 1-2.3 0L3.5 12.2z"/><circle cx="8" cy="9" r="1.2"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="9" rx="1.8"/><rect x="3" y="7.5" width="18" height="3.5" rx="1.2"/><path d="M12 7.5V20"/><path d="M12 7.5C10 3.6 6.2 4.2 6.8 6.4c.3 1 2.4 1.1 5.2 1.1zM12 7.5c2-3.9 5.8-3.3 5.2-1.1-.3 1-2.4 1.1-5.2 1.1z"/></symbol>
 <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4.5M7.5 9L12 4.5 16.5 9"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v5.6c0 4.4-2.9 7.7-7 9-4.1-1.3-7-4.6-7-9V6.1l7-2.6z"/><path d="M9 12l2.2 2.2L15.2 10"/></symbol>
@@ -834,6 +835,7 @@ function orderCard(o) {
       h('dt', {}, 'Opérateur'), h('dd', {}, o.network),
       h('dt', {}, 'Référence'), h('dd', {}, h('span', { class: 'code sm' }, o.txn_ref), h('button', { class: 'ibtn mini', 'aria-label': 'Copier la référence', onclick: () => copy(o.txn_ref) }, ic('copy', 's'))),
       h('dt', {}, 'Offre'), h('dd', {}, o.offer),
+      o.promo ? [h('dt', {}, 'Code promo'), h('dd', {}, h('span', { class: 'code sm' }, o.promo)), o.list_amount ? [h('dt', {}, 'Prix normal'), h('dd', {}, money(o.list_amount, o.currency))] : null] : null,
       h('dt', {}, 'Téléphone'), h('dd', {}, o.payer_phone || 'non donné'),
       h('dt', {}, 'Commande'), h('dd', {}, o.ref)),
     dup.length ? h('div', { class: 'warnbox', role: 'alert' }, ic('alert', 's'), h('span', {}, `Cette référence apparaît aussi dans la commande ${dup.map((x) => x.ref).join(', ')}. Vérifiez qu'elle n'est pas comptée deux fois.`)) : null,
@@ -1073,6 +1075,129 @@ function viewPrices() {
       }) : h('p', { class: 'muted' }, 'Aucun prix trouvé.')));
 }
 
+/* ---------- codes promo : réduction calculée par le serveur au moment de la commande ---------- */
+async function loadPromos() {
+  try {
+    const r = await sb.rpc('admin_promos');
+    if (r.error) { state.promos = null; state.promosErr = needSql(r.error) ? 'sql' : errMsg(r.error); return; }
+    state.promos = r.data || []; state.promosErr = '';
+  } catch (e) { state.promos = null; state.promosErr = errMsg(e); }
+}
+const PROMO_SQL_HINT = "Il manque une étape dans Supabase : ouvrez l'éditeur SQL, exécutez le fichier promo-v1.sql, puis rechargez cette page.";
+function promoState(p) {
+  const used = (p.uses_paid || 0) + (p.uses_pending || 0);
+  if (!p.active) return { t: 'Coupé', c: 'warn' };
+  if (p.expires_on && p.expires_on < today()) return { t: 'Expiré', c: 'bad' };
+  if (p.max_uses && used >= p.max_uses) return { t: 'Épuisé', c: 'bad' };
+  return { t: 'Actif', c: 'ok' };
+}
+const promoScope = (p) => (p.offer ? OFFER_NAMES[p.offer] || p.offer : 'toutes les offres');
+const promoUse = (p) => { const n = p.uses_paid || 0, w = p.uses_pending || 0; return `${n} validée${n > 1 ? 's' : ''}${w ? `, ${w} en attente` : ''}${p.max_uses ? ` sur ${p.max_uses}` : ''}`; };
+const promoPrice = (v, pct, cur) => { const x = Number(v) * (100 - pct) / 100; return money(cur === 'CDF' ? Math.round(x) : Math.round(x * 100) / 100, cur); };
+function promoRow(p) {
+  const s = promoState(p);
+  return h('button', { class: 'row-b', onclick: () => promoSheet(p) },
+    h('span', { class: 'l' }, h('span', { class: 'code sm' }, p.code), h('b', {}, `−${p.percent} % · ${promoScope(p)}`), h('small', {}, promoUse(p)),
+      h('small', {}, p.expires_on ? `Jusqu'au ${fr(p.expires_on)} (inclus)` : 'Sans date limite'), p.note ? h('small', { class: 'nt' }, p.note) : null),
+    h('span', { class: 'v' }, h('span', { class: 'badge ' + s.c }, s.t)), ic('chevron-right', 'chev'));
+}
+function viewPromos() {
+  const head1 = head('Codes promo', 'Une réduction que le client saisit au moment de payer. Le serveur calcule le prix : le téléphone ne peut pas le changer.', h('button', { class: 'p sm', onclick: newPromoSheet }, ic('plus', 's'), 'Nouveau code'));
+  if (state.promos === null) return h('div', {}, head1, h('div', { class: 'card' }, h('b', {}, state.promosErr === 'sql' ? 'Cet écran a besoin d\'une étape dans Supabase' : 'Lecture impossible'), h('p', { class: 'muted' }, state.promosErr === 'sql' ? PROMO_SQL_HINT : state.promosErr)));
+  const list = state.promos;
+  return h('div', {}, head1,
+    list.length ? h('div', { class: 'list' }, list.map(promoRow))
+      : h('div', { class: 'empty' }, ic('gift'), h('b', {}, 'Aucun code promo'), h('span', { class: 'muted' }, 'Créez un code de lancement, par exemple −20 % jusqu\'à la fin du mois, et envoyez-le à vos premiers clients.')),
+    h('div', { class: 'card' }, h('b', {}, 'Bon à savoir'),
+      h('p', { class: 'muted' }, "Une commande en attente compte comme une utilisation ; si vous la rejetez, le code est libéré. Les commandes déjà faites gardent leur remise, même si vous coupez ou supprimez le code. Le client doit appliquer le code AVANT d'envoyer l'argent : le montant à payer change. Quand vous validez une commande, vérifiez le montant du SMS : c'est le prix réduit.")));
+}
+function promoMessage(p) {
+  let url = ''; try { url = new URL('telecharger.html', location.href).href; } catch (e) { /* page ouverte hors ligne */ }
+  const when = p.expires_on ? `, jusqu'au ${fr(p.expires_on)}` : '';
+  const what = p.offer ? ` sur l'offre ${OFFER_NAMES[p.offer] || p.offer}` : '';
+  return `Avec le code ${p.code}, profitez de −${p.percent} % sur ÉCHÉANCE PRO${what}${when}.${url ? '\nTéléchargez l\'application : ' + url : ''}\nSaisissez le code dans « Code promo » au moment de payer.`;
+}
+function promoSheet(p) {
+  const s = promoState(p); let close; const A = (...a) => actRow(() => close(), ...a);
+  const rows = (state.prices && state.prices.rows) || [];
+  const ex = rows.filter((r) => !p.offer || r.id === p.offer).map((r) => `${OFFER_NAMES[r.id] || r.id} : ${promoPrice(r.amount_usd, p.percent, 'USD')} au lieu de ${money(r.amount_usd, 'USD')}`);
+  close = openModal({ title: p.code, body: [
+    h('div', { class: 'inl', style: 'margin:0 0 4px' }, h('span', { class: 'badge ' + s.c }, s.t)),
+    h('dl', { class: 'facts' }, h('dt', {}, 'Réduction'), h('dd', {}, `−${p.percent} %`), h('dt', {}, 'Offre'), h('dd', {}, promoScope(p)),
+      h('dt', {}, 'Utilisations'), h('dd', {}, promoUse(p)), h('dt', {}, 'Valable'), h('dd', {}, p.expires_on ? `jusqu'au ${fr(p.expires_on)}` : 'sans limite'),
+      h('dt', {}, 'Créé le'), h('dd', {}, dFr(p.created_at)), p.note ? [h('dt', {}, 'Note'), h('dd', {}, p.note)] : null),
+    ex.length ? h('p', { class: 'muted', style: 'margin:10px 0 0' }, 'Prix avec ce code — ' + ex.join(' · ')) : null,
+    h('div', { class: 'hr' }),
+    h('div', {},
+      A('copy', 'Copier le code', p.code, () => copy(p.code)),
+      A('chat', 'Copier un message pour le client', 'Code, réduction et lien de téléchargement', () => copy(promoMessage(p))),
+      A('clock', 'Modifier la date limite', p.expires_on ? 'Actuellement le ' + fr(p.expires_on) : 'Actuellement sans limite', () => editPromo(p, 'expires_on')),
+      A('hourglass', "Modifier le nombre d'utilisations", p.max_uses ? 'Actuellement ' + p.max_uses : 'Actuellement illimité', () => editPromo(p, 'max_uses')),
+      p.active ? A('ban', 'Couper le code', 'Il ne marchera plus ; vous pourrez le rétablir', () => togglePromo(p, false), 'd')
+        : A('check', 'Rétablir le code', 'Il marchera de nouveau', () => togglePromo(p, true)),
+      A('trash', 'Supprimer le code', 'Les commandes déjà faites gardent leur remise', () => deletePromo(p), 'd'))], actions: [{ label: 'Fermer', onclick: (c) => c() }] });
+}
+async function promoWrite(fn, okMsg) {
+  const r = await fn(); if (r.error) { toast(errMsg(r.error)); return false; }
+  await loadPromos(); renderMain(); if (okMsg) toast(okMsg); return true;
+}
+async function togglePromo(p, active) {
+  if (active && !(await confirmSensitive())) return;
+  if (await promoWrite(() => sb.from('promo_codes').update({ active }).eq('code', p.code), active ? 'Code rétabli ✓' : 'Code coupé ✓')) logA('promo_edit', p.code, active ? 'rétabli' : 'coupé');
+}
+async function editPromo(p, field) {
+  const isDate = field === 'expires_on';
+  const v = await ask({ title: isDate ? 'Date limite' : "Nombre d'utilisations", text: isDate ? 'Dernier jour où le code marche (ce jour compris). Laissez vide pour retirer la limite.' : 'Nombre maximal de commandes avec ce code. Laissez vide pour illimité.',
+    input: isDate ? { type: 'date', value: p.expires_on || '', min: today() } : { type: 'number', inputmode: 'numeric', min: '1', max: '100000', value: p.max_uses || '', placeholder: 'illimité' }, ok: 'Enregistrer' });
+  if (v === null) return;
+  let val = null;
+  if (isDate) { if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return toast('Date invalide'); val = v || null; }
+  else { if (v) { const n = Number(v); if (!(Number.isInteger(n) && n >= 1 && n <= 100000)) return toast('Nombre invalide (entre 1 et 100 000)'); val = n; } }
+  if (await promoWrite(() => sb.from('promo_codes').update({ [field]: val }).eq('code', p.code), 'Enregistré ✓')) logA('promo_edit', p.code, `${isDate ? 'date limite' : 'utilisations'} : ${val === null ? 'aucune limite' : val}`);
+}
+async function deletePromo(p) {
+  const v = await ask({ title: 'Supprimer ce code ?', text: `Le code ${p.code} ne marchera plus. Les commandes déjà faites gardent leur remise.`, ok: 'Supprimer', danger: true });
+  if (v === null || !(await confirmSensitive())) return;
+  if (await promoWrite(() => sb.from('promo_codes').delete().eq('code', p.code), 'Code supprimé ✓')) logA('promo_delete', p.code);
+}
+function newPromoSheet() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = h('input', { maxlength: '20', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', placeholder: 'ex. LANCEMENT20', 'aria-label': 'Code' });
+  const pct = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '90', value: '20', 'aria-label': 'Réduction en pour cent' });
+  const offer = h('select', { 'aria-label': 'Offre' }, h('option', { value: '' }, 'Toutes les offres'), ['1m', '3m', '1y'].map((k) => h('option', { value: k }, OFFER_NAMES[k])));
+  const max = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '100000', placeholder: 'illimité', 'aria-label': "Nombre d'utilisations" });
+  const exp = h('input', { type: 'date', min: today(), 'aria-label': 'Date limite' });
+  const note = h('input', { maxlength: '200', placeholder: 'ex. offre de lancement, pour les 20 premiers', 'aria-label': 'Note' });
+  const prev = h('p', { class: 'muted', 'aria-live': 'polite' });
+  const err = h('div', { class: 'err', role: 'alert' });
+  const norm = () => { const c = code.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (c !== code.value) code.value = c; return c; };
+  const paint = () => {
+    const n = Number(pct.value), rows = ((state.prices && state.prices.rows) || []).filter((r) => !offer.value || r.id === offer.value);
+    prev.textContent = Number.isInteger(n) && n >= 1 && n <= 90 && rows.length ? 'Prix avec ce code — ' + rows.map((r) => `${OFFER_NAMES[r.id] || r.id} : ${promoPrice(r.amount_usd, n, 'USD')} au lieu de ${money(r.amount_usd, 'USD')}`).join(' · ') : '';
+  };
+  [pct, offer].forEach((e) => e.addEventListener('input', paint)); code.addEventListener('input', norm);
+  const chips = h('div', { class: 'chips', style: 'margin:6px 0 0;padding:0' }, [10, 15, 20, 30, 50].map((n) => h('button', { type: 'button', onclick: () => { pct.value = String(n); paint(); } }, `−${n} %`)));
+  const close = openModal({ title: 'Nouveau code promo', body: [
+    h('label', {}, 'Code'), code, h('div', { class: 'inl', style: 'margin-top:6px' }, h('button', { type: 'button', class: 'sm', onclick: () => { const b = new Uint8Array(5); crypto.getRandomValues(b); code.value = 'ECH' + [...b].map((x) => A[x % 32]).join(''); } }, 'Proposer un code')),
+    h('label', {}, 'Réduction (en %)'), pct, chips,
+    h('label', {}, 'Offre concernée'), offer,
+    h('label', {}, "Nombre d'utilisations maximal (facultatif)"), max,
+    h('label', {}, 'Dernier jour de validité (facultatif)'), exp,
+    h('label', {}, 'Note pour vous (facultatif)'), note, prev, err], actions: [
+    { label: 'Créer le code', cls: 'p', onclick: async () => {
+      err.textContent = ''; const c = norm(), n = Number(pct.value);
+      if (!/^[A-Z0-9-]{3,20}$/.test(c)) { err.textContent = 'Le code doit faire 3 à 20 signes : lettres, chiffres ou tiret.'; return; }
+      if (!(Number.isInteger(n) && n >= 1 && n <= 90)) { err.textContent = 'La réduction doit être un nombre entier entre 1 et 90.'; return; }
+      let mu = null; if (max.value) { mu = Number(max.value); if (!(Number.isInteger(mu) && mu >= 1 && mu <= 100000)) { err.textContent = "Le nombre d'utilisations doit être entre 1 et 100 000."; return; } }
+      if (exp.value && exp.value < today()) { err.textContent = 'La date limite est déjà passée.'; return; }
+      if (!(await confirmSensitive())) return;
+      const r = await sb.from('promo_codes').insert({ code: c, percent: n, offer: offer.value || null, max_uses: mu, expires_on: exp.value || null, note: note.value.trim().slice(0, 200) });
+      if (r.error) { err.textContent = r.error.code === '23505' || /duplicate|unique/i.test(errMsg(r.error)) ? 'Ce code existe déjà. Choisissez-en un autre.' : errMsg(r.error); return; }
+      close(); logA('promo_create', c, `-${n} %${offer.value ? ' · ' + offer.value : ''}`); await loadPromos(); renderMain(); toast('Code créé ✓ Envoyez-le à vos clients');
+    } }, { label: 'Annuler', onclick: (c) => c() }] });
+  paint();
+}
+
 /* ---------- versions et annonces (réservé aux administrateurs) ---------- */
 async function loadVersions() {
   try { const r = await sb.rpc('admin_releases'); state.vers = r.error ? { releases: [], news: [], err: errMsg(r.error) } : (r.data || { releases: [], news: [] }); }
@@ -1191,9 +1316,9 @@ function viewSecurity() {
 }
 
 /* ---------- remboursements, exports Excel, essais PRO ---------- */
-if (typeof ACT !== 'undefined') ACT.payment_refund = ['↩️', 'a remboursé un paiement'];
+if (typeof ACT !== 'undefined') { ACT.payment_refund = ['↩️', 'a remboursé un paiement']; ACT.promo_create = ['🎁', 'a créé le code promo']; ACT.promo_edit = ['✏️', 'a modifié le code promo']; ACT.promo_delete = ['🗑️', 'a supprimé le code promo']; }
 const isRefunded = (p) => !!p.refunded_at;
-const needSql = (e) => /admin_refund_payment|admin_trials|schema cache|PGRST202|42883|does not exist|refunded_at/i.test(String((e && (e.message || e.details || e.code)) || ''));
+const needSql = (e) => /admin_refund_payment|admin_trials|admin_promos|promo_codes|schema cache|PGRST202|42883|does not exist|refunded_at/i.test(String((e && (e.message || e.details || e.code)) || ''));
 const SQL_HINT = "Il manque une étape dans Supabase : ouvrez l'éditeur SQL, exécutez le fichier admin-v2.sql, puis rechargez cette page.";
 
 /* ----- fiche d'un paiement ----- */
@@ -1325,12 +1450,12 @@ function viewTrials() {
 
 /* ---------- écrans : menu du bas (téléphone) ou menu latéral (ordinateur) ---------- */
 const NAV = [['dash', 'Tableau', 'home'], ['orders', 'Commandes', 'receipt'], ['licences', 'Licences', 'key'], ['payments', 'Paiements', 'coins']];
-const MORE = [['users', 'Comptes', 'users', 'Qui est inscrit, bloquer, supprimer'], ['tables', 'Données', 'database', 'Clients, licences, appareils'], ['prices', 'Prix', 'tag', 'Les offres PRO'],
+const MORE = [['users', 'Comptes', 'users', 'Qui est inscrit, bloquer, supprimer'], ['tables', 'Données', 'database', 'Clients, licences, appareils'], ['prices', 'Prix', 'tag', 'Les offres PRO'], ['promos', 'Promos', 'gift', 'Codes de réduction pour vos clients'],
   ['versions', 'Versions', 'upload', 'Publier une version ou une annonce'], ['trials', 'Essais', 'hourglass', 'Essais PRO de 14 jours et conversions'], ['journal', 'Journal', 'clock', 'Ce qui a été fait ici'], ['security', 'Sécurité', 'shield', 'Double authentification, session']];
 const TITLES = { trials: 'Essais PRO', tables: 'Données', prices: 'Prix', versions: 'Versions et annonces', journal: 'Journal', security: 'Sécurité', new: 'Nouvelle licence' };
 async function go(k) {
   state.tab = k; state.created = null;
-  if (k === 'tables') await loadTable(); if (k === 'versions') await loadVersions(); if (k === 'prices') await loadPrices(); if (k === 'trials') await loadTrials(); if (k === 'security') await loadFactors();
+  if (k === 'tables') await loadTable(); if (k === 'versions') await loadVersions(); if (k === 'prices') await loadPrices(); if (k === 'promos') await loadPromos(); if (k === 'trials') await loadTrials(); if (k === 'security') await loadFactors();
   renderMain(); window.scrollTo(0, 0);
 }
 function moreSheet() {
@@ -1346,7 +1471,7 @@ function renderMain() {
     h('button', { class: 'ibtn', 'aria-label': dark ? 'Passer en mode clair' : 'Passer en mode sombre', onclick: toggleTheme }, ic(dark ? 'sun' : 'moon')),
     h('button', { class: 'ibtn', 'aria-label': 'Verrouiller la page', onclick: () => lock('') }, ic('lock')));
   const body = state.tab === 'orders' ? viewOrders() : state.tab === 'licences' ? viewLicenses() : state.tab === 'new' ? viewNew() : state.tab === 'payments' ? viewPayments() : state.tab === 'users' ? viewUsers()
-    : state.tab === 'tables' ? viewTables() : state.tab === 'prices' ? viewPrices() : state.tab === 'versions' ? viewVersions() : state.tab === 'journal' ? viewJournal() : state.tab === 'trials' ? viewTrials() : state.tab === 'security' ? viewSecurity() : viewDash();
+    : state.tab === 'tables' ? viewTables() : state.tab === 'prices' ? viewPrices() : state.tab === 'promos' ? viewPromos() : state.tab === 'versions' ? viewVersions() : state.tab === 'journal' ? viewJournal() : state.tab === 'trials' ? viewTrials() : state.tab === 'security' ? viewSecurity() : viewDash();
   $app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'rail' }, brandBlock(), h('nav', { class: 'nav', 'aria-label': 'Sections' }, NAV.map(([k, t, i]) => nv(k, t, i, 'nv')), h('div', { class: 'sep' }), MORE.map(([k, t, i]) => nv(k, t, i, 'nv'))), h('div', { class: 'foot' }, tools())),
     h('div', { class: 'main' }, h('header', { class: 'top' }, brandBlock(), tools()), h('main', {}, TITLES[state.tab] ? head(TITLES[state.tab]) : null, body)),
