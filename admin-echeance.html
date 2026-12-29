@@ -125,6 +125,7 @@ button.row-b:active{background:var(--s2);transform:none}
 .amt{font-size:28px;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 2px}
 .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:99px;padding:3px 10px;background:var(--s2);color:var(--t2);white-space:nowrap}
 .badge.ok{color:var(--ok);background:var(--ok-bg)}.badge.warn{color:var(--warn);background:var(--warn-bg)}.badge.bad{color:var(--bad);background:var(--bad-bg)}
+.badge.gold{color:var(--ink);background:var(--gold)}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 12px;padding:2px 16px 4px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chips button{min-height:38px;border-radius:99px;padding:0 14px;font-size:13.5px;font-weight:600;white-space:nowrap;background:transparent;border-color:var(--field);flex:none}
@@ -656,25 +657,26 @@ async function createLicense(f) {
   const exp = addMonths(today(), months);
   const c = await sb.from('customers').insert({ name, phone: f.phone.value.trim() || null, email: f.email.value.trim() || null, notes: f.notes.value.trim() }).select().single();
   if (c.error) return toast(errMsg(c.error));
+  const plan = f.plan && f.plan.value === 'COMMERCE' ? 'COMMERCE' : 'PRO';
   let lic = null, code = '';
   for (let i = 0; i < 5 && !lic; i++) {
     code = genCode();
-    const r = await sb.from('licenses').insert({ code, customer_id: c.data.id, expires_at: exp, max_devices: Number(f.devices.value) || 2 }).select().single();
+    const r = await sb.from('licenses').insert({ code, customer_id: c.data.id, plan, expires_at: exp, max_devices: Number(f.devices.value) || 2 }).select().single();
     if (r.error && String(r.error.code) !== '23505') return toast(errMsg(r.error));
     if (!r.error) lic = r.data;
   }
   if (!lic) return toast('Impossible de générer un code, réessayez');
   const amt = Number(String(f.amount.value).replace(',', '.'));
   if (amt > 0) await sb.from('payments').insert({ license_id: lic.id, customer_id: c.data.id, amount: amt, currency: f.currency.value, method: f.method.value, reference: f.ref.value.trim().slice(0, 80) });
-  logA('license_create', code, `${name} · jusqu'au ${exp}`);
-  state.created = { name, phone: f.phone.value.trim(), code, exp }; await loadAll(); renderMain();
+  logA('license_create', code, `${name} · ${plan === 'COMMERCE' ? 'Commerce PRO' : 'PRO'} · jusqu'au ${exp}`);
+  state.created = { name, phone: f.phone.value.trim(), code, exp, plan }; await loadAll(); renderMain();
 }
 
 /** Reçu à envoyer au client (WhatsApp) : client, code, validité et dernier paiement. */
 function receiptMessage(l) {
   const c = l.customers || {}; const pays = state.payments.filter((p) => p.license_id === l.id).sort((a, b) => String(b.paid_at).localeCompare(String(a.paid_at)));
   const p = pays[0];
-  const lines = ['*REÇU ÉCHÉANCE PRO*', c.name ? `Client : ${c.name}` : null, `Code de licence : ${l.code}`,
+  const lines = [l.plan === 'COMMERCE' ? '*REÇU COMMERCE PRO*' : '*REÇU ÉCHÉANCE PRO*', c.name ? `Client : ${c.name}` : null, `Code de licence : ${l.code}`,
     `Valable : ${l.expires_at ? "jusqu'au " + fr(l.expires_at) : 'à vie'}`,
     p ? `Paiement : ${money(p.amount, p.currency)} via ${p.method} le ${fr(String(p.paid_at).slice(0, 10))}` : null,
     `Reçu n° ${String(l.id).slice(0, 8).toUpperCase()}`, '', 'Merci pour votre confiance. Studio One'];
@@ -860,14 +862,14 @@ function licRow(l) {
   const s = status(l), c = l.customers || {};
   return h('button', { class: 'row-b', onclick: () => licSheet(l) },
     h('span', { class: 'l' }, h('b', {}, c.name || 'Sans client'), h('span', { class: 'code sm' }, l.code), h('small', {}, l.expires_at ? `Jusqu'au ${fr(l.expires_at)}` : 'À vie'), notePreview('lic:' + l.code)),
-    h('span', { class: 'v' }, h('span', { class: 'badge ' + s.c }, s.t)), ic('chevron-right', 'chev'));
+    h('span', { class: 'v' }, l.plan === 'COMMERCE' ? h('span', { class: 'badge gold' }, 'COMMERCE') : null, h('span', { class: 'badge ' + s.c }, s.t)), ic('chevron-right', 'chev'));
 }
 function licSheet(l) {
   const s = status(l), c = l.customers || {}, dev = (l.license_devices || []).length, link = state.links && state.links[l.id];
   let close; const A = (...a) => actRow(() => close(), ...a);
   const wa = (text) => () => window.open(waLink(c.phone, text), '_blank', 'noopener');
   close = openModal({ title: c.name || 'Sans client', body: [
-    h('div', { class: 'inl', style: 'margin:0 0 4px' }, h('span', { class: 'badge ' + s.c }, s.t)),
+    h('div', { class: 'inl', style: 'margin:0 0 4px;gap:6px' }, l.plan === 'COMMERCE' ? h('span', { class: 'badge gold' }, 'COMMERCE PRO') : h('span', { class: 'badge' }, 'ÉCHÉANCE PRO'), h('span', { class: 'badge ' + s.c }, s.t)),
     h('div', { class: 'code c' }, l.code),
     h('dl', { class: 'facts' },
       h('dt', {}, 'Valable'), h('dd', {}, l.expires_at ? `jusqu'au ${fr(l.expires_at)}` : 'à vie'),
@@ -902,13 +904,16 @@ function viewLicenses() {
 function viewNew() {
   if (state.created) {
     const c = state.created, msg = codeMessage(c.name, c.code, c.exp);
-    return h('div', { class: 'card' }, h('h2', {}, 'Licence créée'), h('div', { class: 'code c', style: 'text-align:center;font-size:22px;margin:10px 0' }, c.code),
+    return h('div', { class: 'card' }, h('h2', {}, 'Licence créée'),
+      c.plan === 'COMMERCE' ? h('div', { class: 'inl', style: 'justify-content:center;margin-bottom:4px' }, h('span', { class: 'badge gold' }, 'COMMERCE PRO')) : null,
+      h('div', { class: 'code c', style: 'text-align:center;font-size:22px;margin:10px 0' }, c.code),
       h('p', { class: 'muted', style: 'text-align:center' }, `Pour ${c.name || 'le client'}, valable ${c.exp ? "jusqu'au " + fr(c.exp) : 'à vie'}`),
       h('div', { class: 'acts' }, h('button', { class: 'p', onclick: () => c.phone ? window.open(waLink(c.phone, msg), '_blank', 'noopener') : copy(msg) }, ic('chat', 's'), c.phone ? 'Envoyer par WhatsApp' : 'Copier le message'),
         h('button', { onclick: () => copy(c.code) }, ic('copy', 's'), 'Copier le code'), h('button', { onclick: () => { state.created = null; renderMain(); } }, 'Nouvelle licence')));
   }
   const f = {
     name: h('input', { placeholder: 'Nom du client' }), phone: h('input', { type: 'tel', placeholder: '0970000000' }), email: h('input', { type: 'email', placeholder: 'facultatif' }),
+    plan: h('select', {}, h('option', { value: 'PRO' }, 'ÉCHÉANCE PRO'), h('option', { value: 'COMMERCE' }, 'Commerce PRO')),
     months: h('select', {}, [['1', '1 mois'], ['3', '3 mois'], ['6', '6 mois'], ['12', '12 mois']].map(([v, t]) => h('option', { value: v, selected: v === '12' }, t))),
     devices: h('input', { type: 'number', min: 1, max: 20, value: 2 }),
     amount: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex. 19,99 (laisser vide si rien reçu)' }),
@@ -918,7 +923,8 @@ function viewNew() {
   };
   return h('div', { class: 'card' },
     h('label', { style: 'margin-top:0' }, 'Client'), f.name, h('label', {}, 'Téléphone WhatsApp'), f.phone, h('label', {}, 'E-mail'), f.email,
-    h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Durée'), f.months), h('div', {}, h('label', {}, 'Appareils max'), f.devices)),
+    h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Formule'), f.plan), h('div', {}, h('label', {}, 'Durée'), f.months)),
+    h('label', {}, 'Appareils max'), f.devices,
     h('label', {}, 'Paiement reçu'), f.amount, h('div', { class: 'row', style: 'margin-top:8px' }, f.currency, f.method), h('label', {}, 'Référence'), f.ref, h('label', {}, 'Note'), f.notes,
     h('div', { class: 'acts' }, h('button', { class: 'p', onclick: (e) => { const b = e.currentTarget; b.disabled = true; createLicense(f).finally(() => { b.disabled = false; }); } }, 'Créer la licence')));
 }
@@ -1047,10 +1053,13 @@ function viewDash() {
 }
 
 /* ---------- prix des offres PRO (réservé aux administrateurs) ---------- */
-const OFFER_NAMES = { '1m': '1 mois', '3m': '3 mois', '1y': '1 an' };
+const OFFER_IDS = ['1m', '3m', '1y', 'c1m', 'c3m', 'c1y'];
+const OFFER_NAMES = { '1m': '1 mois', '3m': '3 mois', '1y': '1 an', c1m: 'Commerce — 1 mois', c3m: 'Commerce — 3 mois', c1y: 'Commerce — 1 an' };
 async function loadPrices() {
-  try { const r = await sb.from('offer_prices').select('id,months,amount_usd,amount_cdf,updated_at').in('id', ['1m', '3m', '1y']).order('months'); state.prices = r.error ? { rows: [], err: errMsg(r.error) } : { rows: r.data || [] }; }
-  catch (e) { state.prices = { rows: [], err: errMsg(e) }; }
+  try {
+    const r = await sb.from('offer_prices').select('id,months,amount_usd,amount_cdf,plan,updated_at').in('id', OFFER_IDS).order('plan').order('months');
+    state.prices = r.error ? { rows: [], err: needSql(r.error) ? 'sql' : errMsg(r.error) } : { rows: r.data || [] };
+  } catch (e) { state.prices = { rows: [], err: errMsg(e) }; }
 }
 function viewPrices() {
   const p = state.prices || { rows: [] };
@@ -1063,16 +1072,21 @@ function viewPrices() {
     const r = await sb.rpc('admin_set_price', { p_id: row.id, p_usd: usd, p_cdf: cdf });
     if (r.error) return toast(errMsg(r.error)); toast('Prix enregistré ✓ Les applications le voient en quelques minutes'); await loadPrices(); renderMain();
   };
+  const priceCard = (row) => {
+    fields[row.id] = { usd: h('input', { inputmode: 'decimal', value: String(row.amount_usd), 'aria-label': 'Dollars' }), cdf: h('input', { inputmode: 'numeric', value: String(Math.round(row.amount_cdf)), 'aria-label': 'Francs' }) };
+    return h('div', { class: 'price' }, h('div', { class: 'ph' }, h('b', {}, OFFER_NAMES[row.id] || row.id), h('span', { class: 'muted' }, row.updated_at ? 'Modifié le ' + new Date(row.updated_at).toLocaleDateString('fr-FR') : '')),
+      h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Dollars ($)'), fields[row.id].usd), h('div', {}, h('label', {}, 'Francs (FC)'), fields[row.id].cdf)),
+      h('div', { class: 'acts' }, h('button', { class: 'p sm', onclick: () => save(row) }, 'Enregistrer ce prix')));
+  };
+  const pro = p.rows.filter((r) => (r.plan || 'PRO') === 'PRO'), com = p.rows.filter((r) => r.plan === 'COMMERCE');
   return h('div', {},
-    p.err ? h('p', { class: 'err', role: 'alert' }, "Impossible de charger : exécutez d'abord cloud/prix-v1.sql dans Supabase (" + p.err + ')') : null,
+    p.err ? h('p', { class: 'err', role: 'alert' }, p.err === 'sql' ? "Il manque une étape dans Supabase : exécutez cloud/commerce-pro-v1.sql, puis rechargez cette page." : "Impossible de charger : exécutez d'abord cloud/prix-v1.sql dans Supabase (" + p.err + ')') : null,
     h('div', { class: 'card' }, h('h2', {}, 'Prix de ÉCHÉANCE PRO'),
       h('p', { class: 'muted' }, "Le prix en dollars et celui en francs sont fixés séparément (le franc n'est pas une conversion automatique). Un changement est vu par les applications en quelques minutes, sans nouvelle version. Les abonnements déjà payés gardent leur prix."),
-      p.rows.length ? p.rows.map((row) => {
-        fields[row.id] = { usd: h('input', { inputmode: 'decimal', value: String(row.amount_usd), 'aria-label': 'Dollars' }), cdf: h('input', { inputmode: 'numeric', value: String(Math.round(row.amount_cdf)), 'aria-label': 'Francs' }) };
-        return h('div', { class: 'price' }, h('div', { class: 'ph' }, h('b', {}, OFFER_NAMES[row.id] || row.id), h('span', { class: 'muted' }, row.updated_at ? 'Modifié le ' + new Date(row.updated_at).toLocaleDateString('fr-FR') : '')),
-          h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Dollars ($)'), fields[row.id].usd), h('div', {}, h('label', {}, 'Francs (FC)'), fields[row.id].cdf)),
-          h('div', { class: 'acts' }, h('button', { class: 'p sm', onclick: () => save(row) }, 'Enregistrer ce prix')));
-      }) : h('p', { class: 'muted' }, 'Aucun prix trouvé.')));
+      pro.length ? pro.map(priceCard) : h('p', { class: 'muted' }, 'Aucun prix trouvé.')),
+    com.length ? h('div', { class: 'card' }, h('h2', {}, 'Prix de Commerce PRO'),
+      h('p', { class: 'muted' }, 'Inclut tout ÉCHÉANCE PRO, en plus des crédits clients sans limite et de la clôture du soir.'),
+      com.map(priceCard)) : null);
 }
 
 /* ---------- codes promo : réduction calculée par le serveur au moment de la commande ---------- */
@@ -1164,7 +1178,7 @@ function newPromoSheet() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code = h('input', { maxlength: '20', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', placeholder: 'ex. LANCEMENT20', 'aria-label': 'Code' });
   const pct = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '90', value: '20', 'aria-label': 'Réduction en pour cent' });
-  const offer = h('select', { 'aria-label': 'Offre' }, h('option', { value: '' }, 'Toutes les offres'), ['1m', '3m', '1y'].map((k) => h('option', { value: k }, OFFER_NAMES[k])));
+  const offer = h('select', { 'aria-label': 'Offre' }, h('option', { value: '' }, 'Toutes les offres'), OFFER_IDS.map((k) => h('option', { value: k }, OFFER_NAMES[k])));
   const max = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '100000', placeholder: 'illimité', 'aria-label': "Nombre d'utilisations" });
   const exp = h('input', { type: 'date', min: today(), 'aria-label': 'Date limite' });
   const note = h('input', { maxlength: '200', placeholder: 'ex. offre de lancement, pour les 20 premiers', 'aria-label': 'Note' });
